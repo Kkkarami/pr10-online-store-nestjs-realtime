@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Restaurant Delivery Notifications</title>
+  <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 850px;
+      margin: 30px auto;
+      padding: 0 20px;
+      background: #f4f4f4;
+    }
+
+    section {
+      background: white;
+      padding: 18px;
+      margin-bottom: 18px;
+      border-radius: 8px;
+    }
+
+    input, button {
+      padding: 9px;
+      margin: 4px;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    .log {
+      background: #eee;
+      padding: 10px;
+      min-height: 45px;
+      max-height: 180px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <h1>Сповіщення доставки їжі</h1>
+
+  <section>
+    <h2>WebSocket</h2>
+    <p id="connection">Підключення...</p>
+    <button onclick="sendPing()">Перевірити ping / pong</button>
+    <div id="socketLog" class="log"></div>
+  </section>
+
+  <section>
+    <h2>Глобальне повідомлення</h2>
+    <input id="message" placeholder="Введіть повідомлення">
+    <button onclick="sendBroadcast()">Надіслати всім</button>
+    <div id="globalLog" class="log"></div>
+  </section>
+
+  <section>
+    <h2>Кімната доставки</h2>
+    <input id="orderId" value="101" placeholder="ID замовлення">
+    <button onclick="joinRoom()">Приєднатися</button>
+    <button onclick="leaveRoom()">Покинути</button>
+    <br>
+    <button onclick="updateLocation()">Оновити координати кур'єра</button>
+    <div id="roomLog" class="log"></div>
+  </section>
+
+  <section>
+    <h2>SSE — автоматичні сповіщення</h2>
+    <p id="sseStatus">Очікування підключення...</p>
+    <div id="sseLog" class="log"></div>
+  </section>
+
+  <script>
+    const socket = io('http://localhost:3000');
+
+    function log(elementId, message) {
+      const element = document.getElementById(elementId);
+      element.textContent += message + '\n';
+      element.scrollTop = element.scrollHeight;
+    }
+
+    socket.on('connect', () => {
+      document.getElementById('connection').textContent =
+        'Підключено: ' + socket.id;
+      log('socketLog', 'WebSocket з’єднання встановлено');
+    });
+
+    socket.on('disconnect', () => {
+      document.getElementById('connection').textContent =
+        'Відключено';
+      log('socketLog', 'WebSocket з’єднання закрито');
+    });
+
+    socket.on('pong', (data) => {
+      log('socketLog', 'PONG: ' + JSON.stringify(data));
+    });
+
+    socket.on('globalAlert', (data) => {
+      log('globalLog', 'Повідомлення: ' + JSON.stringify(data));
+    });
+
+    socket.on('joinedRoom', (data) => {
+      log('roomLog', data.message);
+    });
+
+    socket.on('leftRoom', (data) => {
+      log('roomLog', data.message);
+    });
+
+    socket.on('roomError', (data) => {
+      log('roomLog', 'Помилка: ' + data.message);
+    });
+
+    socket.on('courierLocationUpdated', (data) => {
+      log('roomLog', 'Координати кур’єра: ' + JSON.stringify(data));
+    });
+
+    function sendPing() {
+      socket.emit('ping');
+    }
+
+    function sendBroadcast() {
+      const message = document.getElementById('message').value.trim();
+
+      if (message) {
+        socket.emit('broadcastNotification', message);
+      }
+    }
+
+    function joinRoom() {
+      const orderId = document.getElementById('orderId').value.trim();
+
+      socket.emit('joinRoom', {
+        roomId: 'delivery_' + orderId
+      });
+    }
+
+    function leaveRoom() {
+      const orderId = document.getElementById('orderId').value.trim();
+
+      socket.emit('leaveRoom', {
+        roomId: 'delivery_' + orderId
+      });
+    }
+
+    function updateLocation() {
+      const orderId = document.getElementById('orderId').value.trim();
+
+      socket.emit('updateCourierLocation', {
+        orderId: orderId,
+        latitude: 48.6208,
+        longitude: 22.2879
+      });
+    }
+
+    const eventSource = new EventSource(
+      'http://localhost:3000/notifications/events/stream'
+    );
+
+    eventSource.onopen = () => {
+      document.getElementById('sseStatus').textContent =
+        'SSE підключено';
+    };
+
+    eventSource.onmessage = (event) => {
+      log('sseLog', event.data);
+    };
+
+    eventSource.onerror = () => {
+      document.getElementById('sseStatus').textContent =
+        'Помилка SSE-з’єднання';
+    };
+  </script>
+</body>
+</html>
